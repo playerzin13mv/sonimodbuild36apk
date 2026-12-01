@@ -61,7 +61,8 @@ public final class Game {
     private State state = State.MENU;
     private float gt;                         // relogio do jogo (s)
     private int vw = 1, vh = 1;
-    private boolean downscroll;
+    private boolean downscroll, botplay, middle;
+    private int controls;   // 0 = hitbox (colunas), 1 = setas na parte de baixo
     private boolean loadedOnce;
     public volatile boolean wantExit;
 
@@ -115,6 +116,9 @@ public final class Game {
         this.assets = new Assets(ctx);
         this.prefs = ctx.getSharedPreferences("sonimod", Context.MODE_PRIVATE);
         this.downscroll = prefs.getBoolean("downscroll", false);
+        this.botplay = prefs.getBoolean("botplay", false);
+        this.middle = prefs.getBoolean("middle", true);
+        this.controls = prefs.getInt("controls", 0);
         pMul.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.MULTIPLY));
         fZone = assets.font("ZONE.ttf");
         fHud = assets.font("HUD.ttf");
@@ -421,13 +425,14 @@ public final class Game {
                     } else n.susDone = true;
                 }
             } else {
+                if (botplay && !n.hit && !n.missed && n.time <= songPos) hitNote(n, 0f);
                 if (!n.hit && !n.missed && n.time < songPos - SAFE_MS) {
                     n.missed = true; n.susDone = true;
                     missNote(n.lane);
                 }
                 if (n.hit && n.sus > 0 && !n.susDone) {
                     float end = n.time + n.sus;
-                    if (held[n.lane]) {
+                    if (botplay || held[n.lane]) {
                         bf.sing(n.lane, false, false);
                         glow[1][n.lane] = 0.1f;
                         health = Math.min(2f, health + 0.02f * dt);
@@ -463,7 +468,11 @@ public final class Game {
             if (n.mustPress && !n.hit && !n.missed && n.lane == lane && d >= -SAFE_MS) { best = n; break; }
         }
         if (best == null) return;      // ghost tap: sem penalidade
-        float ad = Math.abs(best.time - songPos);
+        hitNote(best, Math.abs(best.time - songPos));
+    }
+
+    private void hitNote(Chart.Note best, float ad) {
+        int lane = best.lane;
         best.hit = true;
         String r; float w; int pts;
         if (ad <= 45) { r = "sick"; w = 1f; pts = 350; sicks++; }
@@ -605,8 +614,11 @@ public final class Game {
     private float vx(float px) { float s = Math.min(vw / (float) W, vh / (float) H); return (px - (vw - W * s) / 2f) / s; }
     private float vy(float py) { float s = Math.min(vw / (float) W, vh / (float) H); return (py - (vh - H * s) / 2f) / s; }
 
-    private static final RectF BTN_PLAY = new RectF(440, 400, 840, 490);
-    private static final RectF BTN_DOWN = new RectF(440, 510, 840, 580);
+    private static final RectF BTN_PLAY = new RectF(440, 370, 840, 450);
+    private static final RectF BTN_DOWN = new RectF(300, 468, 630, 530);
+    private static final RectF BTN_MID = new RectF(650, 468, 980, 530);
+    private static final RectF BTN_CTRL = new RectF(300, 545, 630, 607);
+    private static final RectF BTN_BOT = new RectF(650, 545, 980, 607);
     private static final RectF BTN_PAUSE = new RectF(1190, 8, 1270, 68);
     private static final RectF BTN_A = new RectF(440, 270, 840, 350);
     private static final RectF BTN_B = new RectF(440, 370, 840, 450);
@@ -620,13 +632,23 @@ public final class Game {
                 else if (BTN_DOWN.contains(x, y)) {
                     downscroll = !downscroll;
                     prefs.edit().putBoolean("downscroll", downscroll).apply();
+                } else if (BTN_MID.contains(x, y)) {
+                    middle = !middle;
+                    prefs.edit().putBoolean("middle", middle).apply();
+                } else if (BTN_CTRL.contains(x, y)) {
+                    controls = 1 - controls;
+                    prefs.edit().putInt("controls", controls).apply();
+                } else if (BTN_BOT.contains(x, y)) {
+                    botplay = !botplay;
+                    prefs.edit().putBoolean("botplay", botplay).apply();
                 }
                 break;
             case PLAY:
                 if (BTN_PAUSE.contains(x, y)) { setPaused(true); return; }
-                int lane = Math.max(0, Math.min(3, (int) (px / vw * 4)));
+                if (controls == 1 && y < 300) return;   // modo setas: so a parte de baixo reage
+                int lane = Math.max(0, Math.min(3, (int) (x / (W / 4f))));
                 pointerLane.put(id, lane);
-                press(lane);
+                if (botplay) { held[lane] = true; } else press(lane);
                 break;
             case PAUSED:
                 if (BTN_A.contains(x, y)) setPaused(false);
@@ -704,13 +726,15 @@ public final class Game {
         c.drawText(t, x, y, pText);
     }
 
-    private void button(Canvas c, RectF r, String label) {
+    private void button(Canvas c, RectF r, String label) { button(c, r, label, 40); }
+
+    private void button(Canvas c, RectF r, String label, float size) {
         pFill.setColor(0xFF2A2A40);
         c.drawRoundRect(r, 18, 18, pFill);
         pFill.setStyle(Paint.Style.STROKE); pFill.setStrokeWidth(4); pFill.setColor(0xFFFFFFFF);
         c.drawRoundRect(r, 18, 18, pFill);
         pFill.setStyle(Paint.Style.FILL);
-        text(c, label, r.centerX(), r.centerY() + 14, 40, Color.WHITE, Paint.Align.CENTER, fHud, false);
+        text(c, label, r.centerX(), r.centerY() + size / 3f, size, Color.WHITE, Paint.Align.CENTER, fHud, false);
     }
 
     private void drawCenterText(Canvas c, String t, int color) {
@@ -724,11 +748,14 @@ public final class Game {
         text(c, "SONIC.EXE MOD", W / 2f, 300, 64, 0xFFE42496, Paint.Align.CENTER, fHud, true);
         text(c, "Build 36 - versao APK nativa", W / 2f, 345, 28, 0xFFCCCCCC, Paint.Align.CENTER, null, false);
         button(c, BTN_PLAY, loadedOnce ? "JOGAR DE NOVO" : "JOGAR");
-        button(c, BTN_DOWN, "Downscroll: " + (downscroll ? "SIM" : "NAO"));
-        text(c, "Toque nas 4 colunas da tela para acertar as notas", W / 2f, 625, 26, 0xFFAAAAAA, Paint.Align.CENTER, null, false);
-        if (lastError != null) text(c, lastError, W / 2f, 600, 20, 0xFFFF6060, Paint.Align.CENTER, null, false);
+        button(c, BTN_DOWN, "Downscroll: " + (downscroll ? "SIM" : "NAO"), 28);
+        button(c, BTN_MID, "Middlescroll: " + (middle ? "SIM" : "NAO"), 28);
+        button(c, BTN_CTRL, "Controles: " + (controls == 0 ? "COLUNAS" : "SETAS"), 28);
+        button(c, BTN_BOT, "Botplay: " + (botplay ? "SIM" : "NAO"), 28);
+        text(c, "Toque nas colunas/setas coloridas para acertar as notas (so o lado do jogador conta)", W / 2f, 645, 22, 0xFFAAAAAA, Paint.Align.CENTER, null, false);
+        if (lastError != null) text(c, lastError, W / 2f, 668, 18, 0xFFFF6060, Paint.Align.CENTER, null, false);
         if (!assets.exists("images/characters/BOYFRIEND.png")) {
-            text(c, "Assets base do FNF (BOYFRIEND/GF/setas) nao incluidos: usando placeholders", W / 2f, 675, 22, 0xFFFFB84D, Paint.Align.CENTER, null, false);
+            text(c, "Assets base do FNF (BOYFRIEND/GF/setas) nao incluidos: usando placeholders", W / 2f, 698, 20, 0xFFFFB84D, Paint.Align.CENTER, null, false);
         }
     }
 
@@ -824,6 +851,7 @@ public final class Game {
             float k = H / Math.max(1f, spook.boxH());
             spook.draw(c, W / 2f - spook.boxW() / 2f, H / 2f - spook.boxH() / 2f, k, false, pBmp);
         }
+        drawPads(c);
         drawIntro(c);
 
         // botao de pausa
@@ -833,6 +861,40 @@ public final class Game {
             pFill.setColor(Color.WHITE);
             c.drawRect(1214, 24, 1224, 52, pFill);
             c.drawRect(1236, 24, 1246, 52, pFill);
+        }
+    }
+
+    /** zonas de toque visiveis: colunas coloridas (hitbox) ou setas embaixo (estilo V-Slice) */
+    private void drawPads(Canvas c) {
+        for (int l = 0; l < 4; l++) {
+            boolean on = held[l] || (botplay && glow[1][l] > 0);
+            float x0 = l * (W / 4f), x1 = x0 + W / 4f;
+            if (controls == 0) {
+                pFill.setColor(withA(LANE_COLOR[l], on ? 0.40f : 0.13f));
+                c.drawRect(x0, 0, x1, H, pFill);
+                pFill.setColor(0x33FFFFFF);
+                c.drawRect(x0 - 1.5f, 0, x0 + 1.5f, H, pFill);
+                arrowPath(l, 48);
+                c.save();
+                c.translate((x0 + x1) / 2f, H - 70);
+                pFill.setColor(withA(0xFFFFFFFF, on ? 0.75f : 0.30f));
+                c.drawPath(arrow, pFill);
+                c.restore();
+            } else {
+                float cx = (x0 + x1) / 2f, cy = 650;
+                pFill.setColor(withA(LANE_COLOR[l], on ? 0.55f : 0.22f));
+                c.drawRoundRect(cx - 78, cy - 66, cx + 78, cy + 66, 26, 26, pFill);
+                arrowPath(l, 52);
+                c.save();
+                c.translate(cx, cy);
+                pFill.setColor(withA(LANE_COLOR[l], on ? 1f : 0.70f));
+                c.drawPath(arrow, pFill);
+                pFill.setStyle(Paint.Style.STROKE); pFill.setStrokeWidth(4);
+                pFill.setColor(withA(0xFFFFFFFF, 0.8f));
+                c.drawPath(arrow, pFill);
+                pFill.setStyle(Paint.Style.FILL);
+                c.restore();
+            }
         }
     }
 
@@ -869,11 +931,14 @@ public final class Game {
 
     // ---------------------------------------------------------------------
     private float strumY() { return downscroll ? H - 150f - 50f : 50f; }
-    private float strumX(int side, int lane) { return 42f + 50f + CELL * lane + (W / 2f) * side; }
+    private float strumX(int side, int lane) {
+        if (middle && side == 1) return (W - 4 * CELL) / 2f + CELL * lane;
+        return 42f + 50f + CELL * lane + (W / 2f) * side;
+    }
 
     private void drawHud(Canvas c) {
         // ---- barra de vida
-        float barY = downscroll ? H * 0.11f : H * 0.89f;
+        float barY = downscroll ? H * 0.11f : (controls == 1 ? 520f : H * 0.89f);
         float barX = W / 2f - 300, barW = 600, barH = 18;
         pFill.setColor(Color.BLACK);
         c.drawRect(barX - 5, barY - 5, barX + barW + 5, barY + barH + 5, pFill);
@@ -890,12 +955,17 @@ public final class Game {
         text(c, "Score: " + score + "  |  Erros: " + misses + "  |  Precisao: " + acc,
                 W / 2f, barY + (downscroll ? -20 : 58), 22, Color.WHITE, Paint.Align.CENTER, fHud, true);
 
+        if (botplay) {
+            float a = 0.6f + 0.4f * (float) Math.sin(gt * 4);
+            text(c, "BOTPLAY", W / 2f, downscroll ? H - 60 : 150, 40, withA(0xFFFFFFFF, a), Paint.Align.CENTER, fHud, true);
+        }
+
         // ---- strums
         for (int side = 0; side < 2; side++) {
             for (int l = 0; l < 4; l++) {
                 boolean g = glow[side][l] > 0;
                 boolean pr = side == 1 && held[l];
-                drawStrum(c, strumX(side, l) + CELL / 2f, strumY() + CELL / 2f, l, g, pr);
+                drawStrum(c, strumX(side, l) + CELL / 2f, strumY() + CELL / 2f, l, g, pr, side == 0 ? 0.45f : 1f);
             }
         }
 
@@ -917,13 +987,13 @@ public final class Game {
                 float top = Math.min(y0, y1), bot = Math.max(y0, y1);
                 if (bot > -50 && top < H + 50) {
                     int col = LANE_COLOR[n.lane];
-                    pFill.setColor((col & 0x00FFFFFF) | 0xAA000000);
+                    pFill.setColor((col & 0x00FFFFFF) | (n.mustPress ? 0xAA000000 : 0x55000000));
                     c.drawRoundRect(cx - 16, top, cx + 16, bot, 12, 12, pFill);
                 }
             }
             if (n.hit) continue;
             if (headY < -150 || headY > H + 150) continue;
-            drawNote(c, cx, headY, n.lane, n.missed ? 0.35f : 1f);
+            drawNote(c, cx, headY, n.lane, n.missed ? 0.35f : n.mustPress ? 1f : 0.5f);
         }
 
         // ---- popups de julgamento
@@ -984,27 +1054,31 @@ public final class Game {
         pBmp.setAlpha(255);
     }
 
-    private void drawStrum(Canvas c, float cx, float cy, int lane, boolean glowing, boolean pressed) {
+    private static int withA(int color, float a) {
+        return (Math.round(((color >>> 24) & 0xFF) * a) << 24) | (color & 0x00FFFFFF);
+    }
+
+    private void drawStrum(Canvas c, float cx, float cy, int lane, boolean glowing, boolean pressed, float alpha) {
         if (noteAtlas != null) {
             String d = DIR[lane];
             String lower = d.toLowerCase(Locale.ROOT);
             Atlas.Frame f = glowing ? noteAtlas.get(lower + " confirm0000")
                     : pressed ? noteAtlas.get(lower + " press0000") : null;
             if (f == null) f = noteAtlas.get("arrow" + d + "0000");
-            if (f != null) { drawFrame(c, noteAtlas, f, cx, cy, 0.7f, 1f); return; }
+            if (f != null) { drawFrame(c, noteAtlas, f, cx, cy, 0.7f, alpha); return; }
         }
         arrowPath(lane, NOTE / 2f);
         c.save();
         c.translate(cx, cy);
         if (glowing) {
-            pFill.setColor(LANE_COLOR[lane]);
+            pFill.setColor(withA(LANE_COLOR[lane], alpha));
             c.drawPath(arrow, pFill);
         } else {
-            pFill.setColor(pressed ? 0x88FFFFFF : 0x33FFFFFF);
+            pFill.setColor(withA(pressed ? 0x88FFFFFF : 0x33FFFFFF, alpha));
             c.drawPath(arrow, pFill);
         }
         pFill.setStyle(Paint.Style.STROKE); pFill.setStrokeWidth(4);
-        pFill.setColor(glowing ? Color.WHITE : 0xAAFFFFFF);
+        pFill.setColor(withA(glowing ? Color.WHITE : 0xAAFFFFFF, alpha));
         c.drawPath(arrow, pFill);
         pFill.setStyle(Paint.Style.FILL);
         c.restore();
