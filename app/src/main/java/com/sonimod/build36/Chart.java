@@ -9,6 +9,14 @@ import java.util.List;
 
 /** Chart no formato Psych Engine (psych_v1 / legado). */
 public final class Chart {
+    /**
+     * true  = quem canta a secao e quem manda o mustHitSection: secao "mustHit" -> todas as notas
+     *         vao pro Player; secao nao-mustHit -> todas as notas vao pro Oponente.
+     * false = regra original do Psych (coluna 0-3 / 4-7 decide o lado). Neste chart isso manda
+     *         ~97% das notas pro Player, mesmo quando a camera esta no Oponente.
+     */
+    public static final boolean SECTION_OWNS_NOTES = true;
+
     public static final class Note {
         public float time, sus;
         public int lane;
@@ -65,7 +73,7 @@ public final class Chart {
                 note.time = (float) n.getDouble(0);
                 note.lane = data % 4;
                 note.sus = n.length() > 2 && !n.isNull(2) ? Math.max(0f, (float) n.optDouble(2, 0)) : 0f;
-                note.mustPress = data > 3 ? !must : must;
+                note.mustPress = SECTION_OWNS_NOTES ? must : (data > 3 ? !must : must);
                 c.notes.add(note);
             }
             float beats = (float) sec.optDouble("sectionBeats", 4);

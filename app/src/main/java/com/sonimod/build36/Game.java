@@ -35,6 +35,10 @@ public final class Game {
     static final String[] DIR = {"LEFT", "DOWN", "UP", "RIGHT"};
     static final String[] COLOR_NAME = {"purple", "blue", "green", "red"};
     static final float SAFE_MS = 166f;
+    /** setas/notas desenhadas por cima do jumpscare (false = jumpscare cobre as setas) */
+    static final boolean ARROWS_OVER_SPOOK = true;
+    /** 1.0 = jumpscare cabe inteiro na tela; >1 = ocupa mais (corta as bordas) */
+    static final float SPOOK_FIT = 1.0f;
 
     enum State { MENU, LOADING, PLAY, PAUSED, OVER, RESULT }
 
@@ -109,6 +113,8 @@ public final class Game {
     // jumpscare
     private AnimSprite spook;
     private float spookT = -1;
+    private float spookScale = 1, spookCx, spookCy;   // escala e centro (coords da caixa do frame) p/ caber na tela
+    private float hudShX, hudShY;
     private float endTimer;
 
     public Game(Context ctx) {
@@ -576,6 +582,7 @@ public final class Game {
             spook = new AnimSprite(a);
             spook.add("spook", "sonicSPOOK", null, 24, false, 0, 0);
             spook.play("spook", true);
+            fitSpook();
         }
         spookT = 0;
         MediaPlayer m = player("sounds/scrimer.ogg");
@@ -583,6 +590,36 @@ public final class Game {
             m.setOnCompletionListener(MediaPlayer::release);
             try { m.start(); } catch (Exception ignored) { }
         }
+    }
+
+    /**
+     * A caixa de cada frame do jumpscare e 577x728, mas o desenho ocupa so ~577x430 dela (o resto e
+     * transparente). Escalar pela caixa deixava o Sonic pequeno e fora do centro. Aqui medimos o
+     * retangulo real dos frames "fixos" da animacao e escalamos/centralizamos ele na tela.
+     */
+    private void fitSpook() {
+        AnimSprite.Anim an = spook.get("spook");
+        if (an == null || an.frames.isEmpty()) { spook = null; return; }
+        int n = an.frames.size();
+        int from = Math.min(3, n - 1), to = Math.max(from, n - 3);
+        float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+        for (int i = from; i <= to; i++) {
+            Atlas.Frame f = an.frames.get(i);
+            x0 = Math.min(x0, f.offX()); y0 = Math.min(y0, f.offY());
+            x1 = Math.max(x1, f.offX() + f.w); y1 = Math.max(y1, f.offY() + f.h);
+        }
+        float bw = Math.max(1f, x1 - x0), bh = Math.max(1f, y1 - y0);
+        spookScale = Math.min(W / bw, H / bh) * SPOOK_FIT;
+        spookCx = (x0 + x1) / 2f;
+        spookCy = (y0 + y1) / 2f;
+    }
+
+    private void drawSpook(Canvas c) {
+        if (spook == null) return;
+        float bw = spook.boxW(), bh = spook.boxH();
+        float bcx = W / 2f - (spookCx - bw / 2f) * spookScale;
+        float bcy = H / 2f - (spookCy - bh / 2f) * spookScale;
+        spook.draw(c, bcx - bw / 2f, bcy - bh / 2f, spookScale, false, pBmp);
     }
 
     // =====================================================================
@@ -826,31 +863,30 @@ public final class Game {
         });
         c.restore();
 
-        // ===== HUD (camHUD)
+        // ===== HUD (camHUD) - parte de informacao: vida, icones, score (some com o "UI b gon")
+        hudShX = shakeH > 0 ? (rnd.nextFloat() * 2 - 1) * shakeHInt * W : 0;
+        hudShY = shakeH > 0 ? (rnd.nextFloat() * 2 - 1) * shakeHInt * H : 0;
         float ha = hudAlpha.get(gt);
-        int layer = -1;
-        if (ha < 0.999f) layer = c.saveLayerAlpha(0, 0, W, H, (int) (255 * Math.max(0f, ha)));
-        c.save();
-        float hx = shakeH > 0 ? (rnd.nextFloat() * 2 - 1) * shakeHInt * W : 0;
-        float hy = shakeH > 0 ? (rnd.nextFloat() * 2 - 1) * shakeHInt * H : 0;
-        c.translate(W / 2f + hx, H / 2f + hy);
-        c.scale(hudZoom, hudZoom);
-        c.translate(-W / 2f, -H / 2f);
-        drawHud(c);
-        c.restore();
-        if (layer >= 0) c.restoreToCount(layer);
+        if (ha > 0.001f) {
+            int layer = -1;
+            if (ha < 0.999f) layer = c.saveLayerAlpha(0, 0, W, H, (int) (255 * ha));
+            hudBegin(c);
+            drawHudInfo(c);
+            c.restore();
+            if (layer >= 0) c.restoreToCount(layer);
+        }
 
-        // ===== camera "other": glitch, fade, jumpscare, intro
+        // ===== camera "other": glitch e fade (ficam POR CIMA do HUD de informacao)
         if (glitch) {
             pMul.setColor(0xFF3000F2);
             c.drawRect(0, 0, W, H, pMul);
         }
         float fa = fade.get(gt);
         if (fa > 0) { pFill.setColor(Color.argb((int) (255 * fa), 0, 0, 0)); c.drawRect(0, 0, W, H, pFill); }
-        if (spook != null) {
-            float k = H / Math.max(1f, spook.boxH());
-            spook.draw(c, W / 2f - spook.boxW() / 2f, H / 2f - spook.boxH() / 2f, k, false, pBmp);
-        }
+
+        // ===== setas + notas: sempre visiveis, acima de tudo menos da intro (Week...)
+        if (!ARROWS_OVER_SPOOK) { drawArrows(c); drawSpook(c); }
+        else { drawSpook(c); drawArrows(c); }
         drawPads(c);
         drawIntro(c);
 
@@ -874,9 +910,9 @@ public final class Game {
                 c.drawRect(x0, 0, x1, H, pFill);
                 pFill.setColor(0x33FFFFFF);
                 c.drawRect(x0 - 1.5f, 0, x0 + 1.5f, H, pFill);
-                arrowPath(l, 48);
+                arrowPath(l, 30);
                 c.save();
-                c.translate((x0 + x1) / 2f, H - 70);
+                c.translate((x0 + x1) / 2f, H - 36);
                 pFill.setColor(withA(0xFFFFFFFF, on ? 0.75f : 0.30f));
                 c.drawPath(arrow, pFill);
                 c.restore();
@@ -930,15 +966,37 @@ public final class Game {
     }
 
     // ---------------------------------------------------------------------
-    private float strumY() { return downscroll ? H - 150f - 50f : 50f; }
+    /** downscroll + botoes de seta: strums sobem pra ficar logo acima dos botoes (nao dentro deles) */
+    private float strumY() { return downscroll ? (controls == 1 ? 450f : H - 150f - 50f) : 50f; }
     private float strumX(int side, int lane) {
-        if (middle && side == 1) return (W - 4 * CELL) / 2f + CELL * lane;
+        if (middle) {
+            if (side == 1) return (W - 4 * CELL) / 2f + CELL * lane;   // jogador: centro
+            // oponente: lanes 0-1 na borda esquerda, 2-3 na borda direita (igual ao Psych) -
+            // antes ficava em cima das setas do jogador
+            float x = 42f + CELL * lane;
+            if (lane > 1) x += W / 2f + 25f;
+            return x;
+        }
         return 42f + 50f + CELL * lane + (W / 2f) * side;
     }
 
-    private void drawHud(Canvas c) {
+    /** aplica a transformacao da camHUD (zoom + shake); fechar com c.restore() */
+    private void hudBegin(Canvas c) {
+        c.save();
+        c.translate(W / 2f + hudShX, H / 2f + hudShY);
+        c.scale(hudZoom, hudZoom);
+        c.translate(-W / 2f, -H / 2f);
+    }
+
+    /** Y da barra de vida: sempre numa faixa livre (longe dos botoes de toque e das setas) */
+    private float barY() {
+        if (downscroll) return 70f;
+        return controls == 1 ? 440f : 520f;
+    }
+
+    private void drawHudInfo(Canvas c) {
         // ---- barra de vida
-        float barY = downscroll ? H * 0.11f : (controls == 1 ? 520f : H * 0.89f);
+        float barY = barY();
         float barX = W / 2f - 300, barW = 600, barH = 18;
         pFill.setColor(Color.BLACK);
         c.drawRect(barX - 5, barY - 5, barX + barW + 5, barY + barH + 5, pFill);
@@ -950,14 +1008,26 @@ public final class Game {
         drawIcon(c, dad.icon, edge - 150 * iconBump + 26 + (150 * iconBump - 150) / 2 - 0, barY + barH / 2, false, dad.barColor);
         drawIcon(c, bf.icon, edge - 26 + (150 * iconBump - 150) / 2 + 0, barY + barH / 2, true, bf.barColor);
 
-        // ---- texto de score
+        // ---- texto de score: ABAIXO dos icones (antes ficava por cima deles)
         String acc = judged == 0 ? "?" : String.format(Locale.US, "%.2f%%", accuracy());
         text(c, "Score: " + score + "  |  Erros: " + misses + "  |  Precisao: " + acc,
-                W / 2f, barY + (downscroll ? -20 : 58), 22, Color.WHITE, Paint.Align.CENTER, fHud, true);
+                W / 2f, barY + 124, 22, Color.WHITE, Paint.Align.CENTER, fHud, true);
 
+        // ---- contagem regressiva
+        if (!started) {
+            float b = chart.beatAt(songPos);
+            String t = b < -4 ? "" : b < -3 ? "3" : b < -2 ? "2" : b < -1 ? "1" : "VAI!";
+            if (!t.isEmpty() && black.get(gt) < 0.99f) text(c, t, W / 2f, H / 2f, 90, Color.WHITE, Paint.Align.CENTER, fHud, true);
+        }
+    }
+
+    /** strums + notas + sustains + julgamentos + BOTPLAY: nao dependem do hudAlpha nem do fade */
+    private void drawArrows(Canvas c) {
+        hudBegin(c);
         if (botplay) {
             float a = 0.6f + 0.4f * (float) Math.sin(gt * 4);
-            text(c, "BOTPLAY", W / 2f, downscroll ? H - 60 : 150, 40, withA(0xFFFFFFFF, a), Paint.Align.CENTER, fHud, true);
+            float by = downscroll ? strumY() - 16 : strumY() + CELL + 52;   // fora das setas
+            text(c, "BOTPLAY", W / 2f, by, 40, withA(0xFFFFFFFF, a), Paint.Align.CENTER, fHud, true);
         }
 
         // ---- strums
@@ -1012,13 +1082,7 @@ public final class Game {
             }
             if (p.combo >= 10) text(c, String.valueOf(p.combo), 480, yy + 120, 44, Color.argb((int) (255 * a), 255, 255, 255), Paint.Align.CENTER, fHud, true);
         }
-
-        // ---- contagem regressiva
-        if (!started) {
-            float b = chart.beatAt(songPos);
-            String t = b < -4 ? "" : b < -3 ? "3" : b < -2 ? "2" : b < -1 ? "1" : "VAI!";
-            if (!t.isEmpty() && black.get(gt) < 0.99f) text(c, t, W / 2f, H / 2f, 90, Color.WHITE, Paint.Align.CENTER, fHud, true);
-        }
+        c.restore();
     }
 
     private void drawIcon(Canvas c, String name, float left, float cy, boolean player, int color) {
