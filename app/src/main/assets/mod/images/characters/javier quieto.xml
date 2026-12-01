@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<TextureAtlas imagePath="javier quieto.png">
+<SubTexture name="idle0000" x="330" y="0" width="330" height="585" frameX="-225" frameY="-155" frameWidth="768" frameHeight="768" />
+<SubTexture name="idle0001" x="330" y="0" width="330" height="585" frameX="-225" frameY="-155" frameWidth="768" frameHeight="768" />
+<SubTexture name="idle0002" x="660" y="0" width="338" height="585" frameX="-225" frameY="-155" frameWidth="768" frameHeight="768" />
+<SubTexture name="idle0003" x="660" y="0" width="338" height="585" frameX="-225" frameY="-155" frameWidth="768" frameHeight="768" />
+<SubTexture name="up0000" x="0" y="0" width="330" height="587" frameX="-225" frameY="-153" frameWidth="768" frameHeight="768" />
+<SubTexture name="down0000" x="0" y="0" width="330" height="587" frameX="-225" frameY="-153" frameWidth="768" frameHeight="768" />
+<SubTexture name="left0000" x="998" y="0" width="330" height="585" frameX="-225" frameY="-155" frameWidth="768" frameHeight="768" />
+<SubTexture name="right0000" x="998" y="0" width="330" height="585" frameX="-225" frameY="-155" frameWidth="768" frameHeight="768" />
+</TextureAtlas>

@@ -1,0 +1,73 @@
+CHANGELOG.json
+characters/BF.json
+characters/gf.json
+characters/javier.json
+characters/javier2.json
+characters/nada.json
+characters/sonicexe.json
+data/achievements.json
+data/credits.txt
+data/en-US.lang
+data/introText.txt
+data/settings.json
+data/song342/[P.E] Separate scroll speed for opponent in LUA!.lua
+data/song342/events.lua
+data/song342/song342.json
+fonts/HUD.ttf
+fonts/Needlemouse-Serif.ttf
+fonts/PIXEL.ttf
+fonts/ZONE.ttf
+fonts/sonic2.ttf
+images/Attempt.png
+images/Javier mundo/cielo.png
+images/Javier mundo/cola.png
+images/Javier mundo/colas.png
+images/Javier mundo/huevo.png
+images/Javier mundo/nudillo.png
+images/Javier mundo/piso.png
+images/Javier mundo/plantasrojas.png
+images/S1 Title Card/Act1 no act text.png
+images/S1 Title Card/Act1.png
+images/S1 Title Card/Act2 no act text.png
+images/S1 Title Card/Act2.png
+images/S1 Title Card/Act3 no act text.png
+images/S1 Title Card/Act3.png
+images/S1 Title Card/ballthing.png
+images/SonicStages/eggman.png
+images/SonicStages/floor1.png
+images/SonicStages/floor2.png
+images/SonicStages/knuckle.png
+images/SonicStages/sky.png
+images/SonicStages/sticklol.png
+images/SonicStages/tail.png
+images/Week.png
+images/ZoneCircle.png
+images/bad.png
+images/black.png
+images/characters/SonicAssets.png
+images/characters/SonicAssets.xml
+images/characters/javier quieto.png
+images/characters/javier quieto.xml
+images/characters/javier.png
+images/characters/javier.xml
+images/circle.png
+images/credits/javier.png
+images/gfDanceTitle.json
+images/good.png
+images/icons/carlos.png
+images/pixelUI/bad-pixel.png
+images/pixelUI/good-pixel.png
+images/pixelUI/shit-pixel.png
+images/pixelUI/sick-pixel.png
+images/shit.png
+images/sick.png
+images/sonicJUMPSCARE.png
+images/sonicJUMPSCARE.xml
+pack.json
+pack.png
+songs/song342/Inst.ogg
+songs/song342/Voices.ogg
+sounds/scrimer.ogg
+stages/carlos.json
+stages/javier.json
+weeks/weekexe.json

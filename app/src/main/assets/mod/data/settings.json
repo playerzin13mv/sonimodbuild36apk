@@ -1,0 +1,22 @@
+[
+  {
+    "save": "npsDisplay",
+    "name": "NPS Display",
+    "type": "bool",
+    "value": true
+  },
+  {
+    "save": "kadeAccuracy",
+    "name": "Kade Accuracy",
+    "type": "bool",
+    "value": false,
+    "description": "Makes accuracy calculation the same as Kade Engine 1.6.2 (Complex)\nIf unchecked, will show in parenthesis next to the accuracy."
+  },
+  {
+    "save": "hideKadeAccuracy",
+    "name": "Hide Kade Accuracy",
+    "type": "bool",
+    "value": false,
+    "description": "Completely hides the KE accuracy.\nHas no effect if the above option is checked."
+  }
+]

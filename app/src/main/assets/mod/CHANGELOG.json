@@ -1,0 +1,43 @@
+{
+  "comment_or_smth": "This changelog json is for smth I made called Bananew which auto generates changelog shit, I might release it at some point but yeah read the txt for human readable stuff",
+  "versions": [
+    {
+      "version": "0.2.0",
+      "changes": [
+        {
+          "type": "improvement",
+          "text": "No longer messes with any options"
+        },
+        {
+          "type": "bugfix",
+          "text": "The score text now updates after accuracy calculation and not before"
+        },
+        {
+          "type": "improvement",
+          "text": "No longer shows if the Hide HUD option is checked"
+        },
+        {
+          "type": "addition",
+          "text": "Ratings & combo now respect combo stacking and offsets"
+        },
+        {
+          "type": "optimization",
+          "text": "Ratings & combo have been rewritten to remove some of the Week 6 engine stuff that got copied over"
+        },
+        {
+          "type": "tweak",
+          "text": "Song name on the song bar now shows the capitalized version from the chart editor like Kade Engine"
+        }
+      ]
+    },
+    {
+      "version": "0.1.1",
+      "changes": [
+        {
+          "type": "bugfix",
+          "text": "Fixed an error when the song bar is off"
+        }
+      ]
+    }
+  ]
+}

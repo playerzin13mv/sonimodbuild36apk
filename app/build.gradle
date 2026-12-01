@@ -1,0 +1,35 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.sonimod.build36'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.sonimod.build36apk"
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "36"
+        setProperty("archivesBaseName", "sonimodbuild36apk")
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // assina com a chave de debug pra o APK de release tambem instalar direto
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // nao comprimir audio/imagens: MediaPlayer precisa ler .ogg direto do APK
+    androidResources {
+        noCompress += ['ogg', 'png', 'ttf', 'json', 'xml', 'txt']
+    }
+}
