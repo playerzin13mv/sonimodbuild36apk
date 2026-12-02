@@ -10,12 +10,18 @@ import java.util.List;
 /** Chart no formato Psych Engine (psych_v1 / legado). */
 public final class Chart {
     /**
-     * true  = quem canta a secao e quem manda o mustHitSection: secao "mustHit" -> todas as notas
-     *         vao pro Player; secao nao-mustHit -> todas as notas vao pro Oponente.
-     * false = regra original do Psych (coluna 0-3 / 4-7 decide o lado). Neste chart isso manda
-     *         ~97% das notas pro Player, mesmo quando a camera esta no Oponente.
+     * Quem recebe cada nota:
+     *   OWNER_COLUMN  (2) = coluna da nota decide: 0-3 = Player, 4-7 = Oponente, em qualquer secao.
+     *                       E a convencao que este chart realmente usa (ver abaixo).
+     *   OWNER_SECTION (1) = mustHitSection decide: secao do Player -> tudo pro Player.
+     *   OWNER_PSYCH   (0) = regra original do Psych (coluna + mustHitSection). Neste chart manda
+     *                       ~97% das notas pro Player, inclusive nas partes do Sonic.
+     * No chart da song342: colunas 0-3 sao sempre o Player (491 notas nas secoes mustHit + 14 soltas
+     * nas secoes do Sonic) e 4-7 sempre o Sonic (855 nas secoes dele + 39 soltas, como o trecho
+     * rapido de 72s-76s). Por secao, essas 53 notas soltas caiam no lado errado.
      */
-    public static final boolean SECTION_OWNS_NOTES = true;
+    public static final int OWNER_COLUMN = 2, OWNER_SECTION = 1, OWNER_PSYCH = 0;
+    public static final int NOTE_OWNER = OWNER_COLUMN;
 
     public static final class Note {
         public float time, sus;
@@ -73,7 +79,8 @@ public final class Chart {
                 note.time = (float) n.getDouble(0);
                 note.lane = data % 4;
                 note.sus = n.length() > 2 && !n.isNull(2) ? Math.max(0f, (float) n.optDouble(2, 0)) : 0f;
-                note.mustPress = SECTION_OWNS_NOTES ? must : (data > 3 ? !must : must);
+                note.mustPress = NOTE_OWNER == OWNER_COLUMN ? data <= 3
+                        : NOTE_OWNER == OWNER_SECTION ? must : (data > 3 ? !must : must);
                 c.notes.add(note);
             }
             float beats = (float) sec.optDouble("sectionBeats", 4);

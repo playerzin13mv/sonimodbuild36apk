@@ -44,6 +44,8 @@ images/Week.png
 images/ZoneCircle.png
 images/bad.png
 images/black.png
+images/characters/BOYFRIEND.png
+images/characters/BOYFRIEND.xml
 images/characters/SonicAssets.png
 images/characters/SonicAssets.xml
 images/characters/javier quieto.png
@@ -54,6 +56,7 @@ images/circle.png
 images/credits/javier.png
 images/gfDanceTitle.json
 images/good.png
+images/icons/bf.png
 images/icons/carlos.png
 images/pixelUI/bad-pixel.png
 images/pixelUI/good-pixel.png

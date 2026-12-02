@@ -113,7 +113,7 @@ public final class Game {
     // jumpscare
     private AnimSprite spook;
     private float spookT = -1;
-    private float spookScale = 1, spookCx, spookCy;   // escala e centro (coords da caixa do frame) p/ caber na tela
+    private float spookScale = 1, spookCx, spookBottom;   // escala, centro X e "chao" (coords da caixa do frame)
     private float hudShX, hudShY;
     private float endTimer;
 
@@ -593,32 +593,34 @@ public final class Game {
     }
 
     /**
-     * A caixa de cada frame do jumpscare e 577x728, mas o desenho ocupa so ~577x430 dela (o resto e
-     * transparente). Escalar pela caixa deixava o Sonic pequeno e fora do centro. Aqui medimos o
-     * retangulo real dos frames "fixos" da animacao e escalamos/centralizamos ele na tela.
+     * A caixa de cada frame do jumpscare e 577x728, mas o desenho ocupa so ~577x400 dela.
+     * O Sonic "sobe" pela borda de baixo da tela: a escala faz a altura util caber na tela, o
+     * frame mais baixo encosta no rodape (os outros passam dele e sao cortados) e ele fica
+     * centralizado na horizontal - inclusive por cima dos botoes de toque.
      */
     private void fitSpook() {
         AnimSprite.Anim an = spook.get("spook");
         if (an == null || an.frames.isEmpty()) { spook = null; return; }
         int n = an.frames.size();
         int from = Math.min(3, n - 1), to = Math.max(from, n - 3);
-        float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+        float x0 = 1e9f, x1 = -1e9f, top = 1e9f, bottom = 1e9f;
         for (int i = from; i <= to; i++) {
             Atlas.Frame f = an.frames.get(i);
-            x0 = Math.min(x0, f.offX()); y0 = Math.min(y0, f.offY());
-            x1 = Math.max(x1, f.offX() + f.w); y1 = Math.max(y1, f.offY() + f.h);
+            x0 = Math.min(x0, f.offX()); x1 = Math.max(x1, f.offX() + f.w);
+            top = Math.min(top, f.offY());
+            bottom = Math.min(bottom, f.offY() + f.h);    // o mais curto: garante que nenhum frame deixa vao embaixo
         }
-        float bw = Math.max(1f, x1 - x0), bh = Math.max(1f, y1 - y0);
-        spookScale = Math.min(W / bw, H / bh) * SPOOK_FIT;
+        float usefulH = Math.max(1f, bottom - top);
+        spookScale = Math.min(W / Math.max(1f, x1 - x0), H / usefulH) * SPOOK_FIT;
         spookCx = (x0 + x1) / 2f;
-        spookCy = (y0 + y1) / 2f;
+        spookBottom = bottom;
     }
 
     private void drawSpook(Canvas c) {
         if (spook == null) return;
         float bw = spook.boxW(), bh = spook.boxH();
         float bcx = W / 2f - (spookCx - bw / 2f) * spookScale;
-        float bcy = H / 2f - (spookCy - bh / 2f) * spookScale;
+        float bcy = H - (spookBottom - bh / 2f) * spookScale;   // spookBottom cai exatamente em y = H
         spook.draw(c, bcx - bw / 2f, bcy - bh / 2f, spookScale, false, pBmp);
     }
 
@@ -863,7 +865,18 @@ public final class Game {
         });
         c.restore();
 
-        // ===== HUD (camHUD) - parte de informacao: vida, icones, score (some com o "UI b gon")
+        // ===== camera "other": glitch e fade
+        if (glitch) {
+            pMul.setColor(0xFF3000F2);
+            c.drawRect(0, 0, W, H, pMul);
+        }
+        float fa = fade.get(gt);
+        if (fa > 0) { pFill.setColor(Color.argb((int) (255 * fa), 0, 0, 0)); c.drawRect(0, 0, W, H, pFill); }
+
+        // ===== botoes de toque (ficam abaixo da vida/score e do jumpscare)
+        drawPads(c);
+
+        // ===== HUD (camHUD) - informacao: vida, icones, score (some com o "UI b gon")
         hudShX = shakeH > 0 ? (rnd.nextFloat() * 2 - 1) * shakeHInt * W : 0;
         hudShY = shakeH > 0 ? (rnd.nextFloat() * 2 - 1) * shakeHInt * H : 0;
         float ha = hudAlpha.get(gt);
@@ -876,18 +889,9 @@ public final class Game {
             if (layer >= 0) c.restoreToCount(layer);
         }
 
-        // ===== camera "other": glitch e fade (ficam POR CIMA do HUD de informacao)
-        if (glitch) {
-            pMul.setColor(0xFF3000F2);
-            c.drawRect(0, 0, W, H, pMul);
-        }
-        float fa = fade.get(gt);
-        if (fa > 0) { pFill.setColor(Color.argb((int) (255 * fa), 0, 0, 0)); c.drawRect(0, 0, W, H, pFill); }
-
-        // ===== setas + notas: sempre visiveis, acima de tudo menos da intro (Week...)
+        // ===== jumpscare e setas + notas (sempre visiveis, acima de tudo menos da intro)
         if (!ARROWS_OVER_SPOOK) { drawArrows(c); drawSpook(c); }
         else { drawSpook(c); drawArrows(c); }
-        drawPads(c);
         drawIntro(c);
 
         // botao de pausa
@@ -988,11 +992,8 @@ public final class Game {
         c.translate(-W / 2f, -H / 2f);
     }
 
-    /** Y da barra de vida: sempre numa faixa livre (longe dos botoes de toque e das setas) */
-    private float barY() {
-        if (downscroll) return 70f;
-        return controls == 1 ? 440f : 520f;
-    }
+    /** Y da barra de vida: posicao original do FNF (por cima dos botoes de toque) */
+    private float barY() { return downscroll ? H * 0.11f : H * 0.89f; }
 
     private void drawHudInfo(Canvas c) {
         // ---- barra de vida
@@ -1008,10 +1009,10 @@ public final class Game {
         drawIcon(c, dad.icon, edge - 150 * iconBump + 26 + (150 * iconBump - 150) / 2 - 0, barY + barH / 2, false, dad.barColor);
         drawIcon(c, bf.icon, edge - 26 + (150 * iconBump - 150) / 2 + 0, barY + barH / 2, true, bf.barColor);
 
-        // ---- texto de score: ABAIXO dos icones (antes ficava por cima deles)
+        // ---- texto de score (posicao original, pode ficar sobre o icone)
         String acc = judged == 0 ? "?" : String.format(Locale.US, "%.2f%%", accuracy());
         text(c, "Score: " + score + "  |  Erros: " + misses + "  |  Precisao: " + acc,
-                W / 2f, barY + 124, 22, Color.WHITE, Paint.Align.CENTER, fHud, true);
+                W / 2f, barY + (downscroll ? -20 : 58), 22, Color.WHITE, Paint.Align.CENTER, fHud, true);
 
         // ---- contagem regressiva
         if (!started) {
