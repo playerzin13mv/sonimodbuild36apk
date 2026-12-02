@@ -12,12 +12,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.7" }
       - run: gradle assembleDebug --no-daemon
-      - name: Juntar os 4 APKs numa pasta so
+      - name: Separar os APKs por idioma
         run: |
-          mkdir -p dist
-          cp app/build/outputs/apk/*/debug/*.apk dist/
-          ls -la dist
+          mkdir -p "dist/English" "dist/Português(BR)"
+          cp app/build/outputs/apk/en*/debug/*.apk "dist/English/"
+          cp app/build/outputs/apk/pt*/debug/*.apk "dist/Português(BR)/"
+          find dist -type f
       - uses: actions/upload-artifact@v4
         with:
           name: sonimodbuild36apk
-          path: dist/*.apk
+          path: dist

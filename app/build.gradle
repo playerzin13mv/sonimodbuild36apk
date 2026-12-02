@@ -46,13 +46,14 @@ android {
         noCompress += ['ogg', 'png', 'ttf', 'json', 'xml', 'txt']
     }
 
-    // nomes dos arquivos: SonicMod-Portugues.apk, SonicMod-Portugues-Otimizado.apk, SonicMod-Ingles.apk, ...
+    // nomes dos arquivos: sonimodbuild36apk+english(+optimized).apk e sonimodbuild36apk+portugues(+otimizado).apk
     applicationVariants.all { variant ->
         def fn = variant.flavorName
-        def lang = fn.startsWith('pt') ? 'Portugues' : 'Ingles'
-        def perf = fn.endsWith('Opt') ? '-Otimizado' : ''
+        def pt = fn.startsWith('pt')
+        def lang = pt ? 'portugues' : 'english'
+        def perf = fn.endsWith('Opt') ? (pt ? '+otimizado' : '+optimized') : ''
         variant.outputs.all {
-            outputFileName = "SonicMod-${lang}${perf}${variant.buildType.name == 'release' ? '-release' : ''}.apk"
+            outputFileName = "sonimodbuild36apk+${lang}${perf}${variant.buildType.name == 'release' ? '+release' : ''}.apk"
         }
     }
 }

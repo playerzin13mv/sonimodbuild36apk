@@ -37,6 +37,8 @@ public final class Game {
     static final float SAFE_MS = 166f;
     /** setas/notas desenhadas por cima do jumpscare (false = jumpscare cobre as setas) */
     static final boolean ARROWS_OVER_SPOOK = true;
+    /** velocidade do jumpscare em frames por segundo (24 = normal; 36 = 1.5x mais rapido) */
+    static final float SPOOK_FPS = 36f;
     /** idioma e variante deste APK (definidos pelos flavors do Gradle) */
     static final boolean EN = "en".equals(BuildConfig.LANG);
     static final boolean OPT = BuildConfig.OPTIMIZED;
@@ -643,11 +645,11 @@ public final class Game {
         spook = null;
         if (spookAtlas != null) {
             AnimSprite sp = new AnimSprite(spookAtlas);
-            sp.add("spook", "Screamer", null, 24, false, 0, 0);
+            sp.add("spook", "Screamer", null, SPOOK_FPS, false, 0, 0);
             if (sp.has("spook")) {
                 sp.play("spook", true);
                 spook = sp;
-                spookDur = sp.get("spook").frames.size() / 24f;
+                spookDur = sp.get("spook").frames.size() / SPOOK_FPS;
             }
         }
         spookT = 0;
