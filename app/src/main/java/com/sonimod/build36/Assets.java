@@ -25,6 +25,8 @@ public final class Assets {
         /** largura/altura no tamanho ORIGINAL do mod */
         public float w() { return bmp.getWidth() / k; }
         public float h() { return bmp.getHeight() / k; }
+        /** manda a textura pra GPU agora (em vez de no primeiro frame em que ela aparece) */
+        public void warm() { try { if (!bmp.isRecycled()) bmp.prepareToDraw(); } catch (Exception ignored) { } }
     }
 
     private static final String ROOT = "mod/";

@@ -37,8 +37,10 @@ public final class Game {
     static final float SAFE_MS = 166f;
     /** setas/notas desenhadas por cima do jumpscare (false = jumpscare cobre as setas) */
     static final boolean ARROWS_OVER_SPOOK = true;
-    /** 1.0 = jumpscare cabe inteiro na tela; >1 = ocupa mais (corta as bordas) */
-    static final float SPOOK_FIT = 1.0f;
+    /** idioma e variante deste APK (definidos pelos flavors do Gradle) */
+    static final boolean EN = "en".equals(BuildConfig.LANG);
+    static final boolean OPT = BuildConfig.OPTIMIZED;
+    private static String L(String pt, String en) { return EN ? en : pt; }
 
     enum State { MENU, LOADING, PLAY, PAUSED, OVER, RESULT }
 
@@ -65,7 +67,7 @@ public final class Game {
     private State state = State.MENU;
     private float gt;                         // relogio do jogo (s)
     private int vw = 1, vh = 1;
-    private boolean downscroll, botplay, middle;
+    private boolean downscroll, botplay, middle, showFps;
     private int controls;   // 0 = hitbox (colunas), 1 = setas na parte de baixo
     private boolean loadedOnce;
     public volatile boolean wantExit;
@@ -73,11 +75,11 @@ public final class Game {
     // ---- tintas
     private final Paint pFill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint pText = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint pBmp = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
+    private final Paint pBmp = new Paint(OPT ? Paint.FILTER_BITMAP_FLAG : (Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG));
     private final Paint pMul = new Paint();
     private final Rect rs = new Rect();
     private final RectF rd = new RectF();
-    private final Path arrow = new Path();
+    private Path arrow;   // aponta pro Path em cache da lane/raio pedido (ver arrowPath)
 
     // ---- sessao de jogo
     private Chart chart;
@@ -110,11 +112,27 @@ public final class Game {
     // eventos do events.lua
     private boolean glitch;
     private float freezeAt = -1;
-    // jumpscare
+    // jumpscare (javiergrito: frames de 1280x720 = a propria tela, entao e so desenhar em 0,0)
     private AnimSprite spook;
-    private float spookT = -1;
-    private float spookScale = 1, spookCx, spookBottom;   // escala, centro X e "chao" (coords da caixa do frame)
+    private Atlas spookAtlas;
+    private MediaPlayer scream;          // pre-carregado: preparar o MediaPlayer na hora travava o jogo
+    private float spookT = -1, spookDur;
     private float hudShX, hudShY;
+    // contador de FPS
+    private long fpsT0 = System.nanoTime();
+    private int fpsFrames;
+    private String fpsText = "FPS: --";
+    // caches (nada de alocar objeto/String a cada frame)
+    private final java.util.HashMap<String, Assets.Img> imgCache = new java.util.HashMap<>();
+    private final android.util.SparseArray<Path> arrowCache = new android.util.SparseArray<>();
+    private Atlas.Frame[] fStrum, fPress, fConf, fNote;
+    private int cScore = -1, cMiss = -1, cJudged = -1;
+    private String hudLine = "";
+    private float posPoll;
+    // "esquenta" de texturas (envia pra GPU um pouco antes de usar, sem travar no meio da musica)
+    private static final class Warm { float time; Runnable r; }
+    private final List<Warm> warms = new ArrayList<>();
+    private int nextWarm;
     private float endTimer;
 
     public Game(Context ctx) {
@@ -124,6 +142,7 @@ public final class Game {
         this.downscroll = prefs.getBoolean("downscroll", false);
         this.botplay = prefs.getBoolean("botplay", false);
         this.middle = prefs.getBoolean("middle", true);
+        this.showFps = prefs.getBoolean("showfps", false);
         this.controls = prefs.getInt("controls", 0);
         pMul.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.MULTIPLY));
         fZone = assets.font("ZONE.ttf");
@@ -160,12 +179,12 @@ public final class Game {
     }
 
     private void stopAudio() {
-        for (MediaPlayer m : new MediaPlayer[]{inst, voices}) {
+        for (MediaPlayer m : new MediaPlayer[]{inst, voices, scream}) {
             if (m == null) continue;
             try { m.stop(); } catch (Exception ignored) { }
             try { m.release(); } catch (Exception ignored) { }
         }
-        inst = voices = null;
+        inst = voices = scream = null;
     }
 
     private MediaPlayer player(String rel) {
@@ -193,7 +212,7 @@ public final class Game {
             startSongInner();
             lastError = null;
         } catch (Throwable t) {
-            lastError = "Erro ao carregar: " + t;
+            lastError = L("Erro ao carregar: ", "Load error: ") + t;
             stopAudio();
             state = State.MENU;
         }
@@ -206,27 +225,36 @@ public final class Game {
         for (Stage st : stageCache.values()) st.release();
         stageCache.clear();
         stage = new Stage(assets, chart.stage);
-        // pre-carrega o que os eventos vao usar (evita travadas no meio da musica)
+        // pre-carrega (decodifica) o que os eventos vao usar; o envio pra GPU fica pra pouco antes (warms)
+        warms.clear(); nextWarm = 0;
+        spookAtlas = assets.atlas("javiergrito");
         for (Chart.Event ev : chart.events) {
             String en = ev.name.trim().toLowerCase(Locale.ROOT);
-            if (en.equals("change stage json") && !stageCache.containsKey(ev.v1.trim())
-                    && !ev.v1.trim().equalsIgnoreCase(chart.stage)) {
-                stageCache.put(ev.v1.trim(), new Stage(assets, ev.v1.trim()));
+            if (en.equals("change stage json") && !ev.v1.trim().equalsIgnoreCase(chart.stage)) {
+                if (!stageCache.containsKey(ev.v1.trim())) stageCache.put(ev.v1.trim(), new Stage(assets, ev.v1.trim()));
+                final Stage st = stageCache.get(ev.v1.trim());
+                if (st != null) addWarm(ev.time - 2500f, st::warm);
             } else if (en.equals("change character")) {
-                new Actor(assets, ev.v2.trim(), false);
-            } else if (en.equals("sonicspook")) {
-                assets.atlas("sonicJUMPSCARE");
+                final Actor pre = new Actor(assets, ev.v2.trim(), false);
+                addWarm(ev.time - 2500f, pre::warm);
+            } else if (en.equals("sonicspook") && spookAtlas != null) {
+                addWarm(ev.time - 2500f, spookAtlas.img::warm);
             }
         }
+        java.util.Collections.sort(warms, (wa, wb) -> Float.compare(wa.time, wb.time));
         bf = new Actor(assets, chart.player1, true);
         dad = new Actor(assets, chart.player2, false);
         gf = new Actor(assets, chart.gf, false);
         place(bf, 0); place(dad, 1); place(gf, 2);
         noteAtlas = assets.atlas("NOTE_assets");
         if (noteAtlas == null) noteAtlas = assets.atlas("noteSkins/NOTE_assets");
+        resolveNoteFrames();
+        stage.warm(); bf.warm(); dad.warm(); gf.warm();
+        if (noteAtlas != null) noteAtlas.img.warm();
 
         inst = player("songs/" + SONG_ID + "/Inst.ogg");
         voices = chart.needsVoices ? player("songs/" + SONG_ID + "/Voices.ogg") : null;
+        scream = player("sounds/scrimer.ogg");
         songEnded = false;
         if (inst != null) inst.setOnCompletionListener(m -> songEnded = true);
 
@@ -238,6 +266,7 @@ public final class Game {
         started = false; voicesOn = true;
         lastBeat = (int) Math.floor(chart.beatAt(songPos)) - 1;
         health = 1f; score = combo = maxCombo = misses = judged = sicks = goods = bads = shits = 0; accSum = 0;
+        cScore = -1; posPoll = 0;
         gfSpeed = 1; popups.clear();
         java.util.Arrays.fill(held, false);
         for (float[] g : glow) java.util.Arrays.fill(g, 0);
@@ -266,6 +295,35 @@ public final class Game {
         cntX.go(825, 0.75f, gt);
         state = State.PLAY;
         loadedOnce = true;
+    }
+
+    private void addWarm(float t, Runnable r) { Warm w = new Warm(); w.time = t; w.r = r; warms.add(w); }
+
+    private void resolveNoteFrames() {
+        fStrum = new Atlas.Frame[4]; fPress = new Atlas.Frame[4]; fConf = new Atlas.Frame[4]; fNote = new Atlas.Frame[4];
+        if (noteAtlas == null) return;
+        for (int l = 0; l < 4; l++) {
+            String lower = DIR[l].toLowerCase(Locale.ROOT);
+            fStrum[l] = noteAtlas.get("arrow" + DIR[l] + "0000");
+            fPress[l] = noteAtlas.get(lower + " press0000");
+            fConf[l] = noteAtlas.get(lower + " confirm0000");
+            fNote[l] = noteAtlas.get(COLOR_NAME[l] + "0000");
+        }
+    }
+
+    private Assets.Img img(String name) {
+        if (imgCache.containsKey(name)) return imgCache.get(name);
+        Assets.Img im = assets.image(name);
+        imgCache.put(name, im);
+        return im;
+    }
+
+    private Assets.Img icon(String name) {
+        if (imgCache.containsKey("i:" + name)) return imgCache.get("i:" + name);
+        Assets.Img im = assets.image("icons/" + name);
+        if (im == null) im = assets.image("icons/icon-" + name);
+        imgCache.put("i:" + name, im);
+        return im;
     }
 
     /** posiciona um personagem no slot do stage: 0=bf, 1=dad, 2=gf */
@@ -302,11 +360,16 @@ public final class Game {
             try { if (inst != null) inst.start(); } catch (Exception ignored) { }
             try { if (voices != null) voices.start(); } catch (Exception ignored) { }
         } else if (started && inst != null && !songEnded) {
-            try {
-                float mp = inst.getCurrentPosition();
-                if (Math.abs(mp - songPos) > 70) songPos = mp;
-            } catch (Exception ignored) { }
+            posPoll -= dt;
+            if (posPoll <= 0f) {          // getCurrentPosition e uma chamada pesada: so 5x por segundo
+                posPoll = 0.2f;
+                try {
+                    float mp = inst.getCurrentPosition();
+                    if (Math.abs(mp - songPos) > 70) songPos = mp;
+                } catch (Exception ignored) { }
+            }
         }
+        while (nextWarm < warms.size() && warms.get(nextWarm).time <= songPos) warms.get(nextWarm++).r.run();
 
         // ---- congelamento do events.lua (busy-loop de 1 beat no beat 127)
         if (freezeAt >= 0 && gt >= freezeAt) {
@@ -360,7 +423,7 @@ public final class Game {
         if (spook != null) {
             spook.update(dt);
             spookT += dt;
-            if (spookT > 1.6f) { spook = null; spookT = -1; }
+            if (spookT > spookDur + 0.2f) { spook = null; spookT = -1; }
         }
 
         // ---- morte / fim
@@ -577,51 +640,25 @@ public final class Game {
     }
 
     private void triggerSpook() {
-        Atlas a = assets.atlas("sonicJUMPSCARE");
-        if (a != null) {
-            spook = new AnimSprite(a);
-            spook.add("spook", "sonicSPOOK", null, 24, false, 0, 0);
-            spook.play("spook", true);
-            fitSpook();
+        spook = null;
+        if (spookAtlas != null) {
+            AnimSprite sp = new AnimSprite(spookAtlas);
+            sp.add("spook", "Screamer", null, 24, false, 0, 0);
+            if (sp.has("spook")) {
+                sp.play("spook", true);
+                spook = sp;
+                spookDur = sp.get("spook").frames.size() / 24f;
+            }
         }
         spookT = 0;
-        MediaPlayer m = player("sounds/scrimer.ogg");
-        if (m != null) {
-            m.setOnCompletionListener(MediaPlayer::release);
-            try { m.start(); } catch (Exception ignored) { }
+        if (scream != null) {
+            try { scream.seekTo(0); scream.start(); } catch (Exception ignored) { }
         }
     }
 
-    /**
-     * A caixa de cada frame do jumpscare e 577x728, mas o desenho ocupa so ~577x400 dela.
-     * O Sonic "sobe" pela borda de baixo da tela: a escala faz a altura util caber na tela, o
-     * frame mais baixo encosta no rodape (os outros passam dele e sao cortados) e ele fica
-     * centralizado na horizontal - inclusive por cima dos botoes de toque.
-     */
-    private void fitSpook() {
-        AnimSprite.Anim an = spook.get("spook");
-        if (an == null || an.frames.isEmpty()) { spook = null; return; }
-        int n = an.frames.size();
-        int from = Math.min(3, n - 1), to = Math.max(from, n - 3);
-        float x0 = 1e9f, x1 = -1e9f, top = 1e9f, bottom = 1e9f;
-        for (int i = from; i <= to; i++) {
-            Atlas.Frame f = an.frames.get(i);
-            x0 = Math.min(x0, f.offX()); x1 = Math.max(x1, f.offX() + f.w);
-            top = Math.min(top, f.offY());
-            bottom = Math.min(bottom, f.offY() + f.h);    // o mais curto: garante que nenhum frame deixa vao embaixo
-        }
-        float usefulH = Math.max(1f, bottom - top);
-        spookScale = Math.min(W / Math.max(1f, x1 - x0), H / usefulH) * SPOOK_FIT;
-        spookCx = (x0 + x1) / 2f;
-        spookBottom = bottom;
-    }
-
+    /** os frames do javiergrito ja tem 1280x720 (a tela inteira): desenha em 0,0 sem escala */
     private void drawSpook(Canvas c) {
-        if (spook == null) return;
-        float bw = spook.boxW(), bh = spook.boxH();
-        float bcx = W / 2f - (spookCx - bw / 2f) * spookScale;
-        float bcy = H - (spookBottom - bh / 2f) * spookScale;   // spookBottom cai exatamente em y = H
-        spook.draw(c, bcx - bw / 2f, bcy - bh / 2f, spookScale, false, pBmp);
+        if (spook != null) spook.draw(c, 0, 0, 1f, false, pBmp);
     }
 
     // =====================================================================
@@ -658,6 +695,7 @@ public final class Game {
     private static final RectF BTN_MID = new RectF(650, 468, 980, 530);
     private static final RectF BTN_CTRL = new RectF(300, 545, 630, 607);
     private static final RectF BTN_BOT = new RectF(650, 545, 980, 607);
+    private static final RectF BTN_FPS = new RectF(475, 622, 805, 684);
     private static final RectF BTN_PAUSE = new RectF(1190, 8, 1270, 68);
     private static final RectF BTN_A = new RectF(440, 270, 840, 350);
     private static final RectF BTN_B = new RectF(440, 370, 840, 450);
@@ -680,6 +718,9 @@ public final class Game {
                 } else if (BTN_BOT.contains(x, y)) {
                     botplay = !botplay;
                     prefs.edit().putBoolean("botplay", botplay).apply();
+                } else if (BTN_FPS.contains(x, y)) {
+                    showFps = !showFps;
+                    prefs.edit().putBoolean("showfps", showFps).apply();
                 }
                 break;
             case PLAY:
@@ -730,7 +771,17 @@ public final class Game {
     // =====================================================================
     //  Desenho
     // =====================================================================
+    private void drawFps(Canvas c) {
+        text(c, fpsText, 16, 34, 26, 0xFF7CFF7C, Paint.Align.LEFT, fHud, true);
+    }
+
     public void draw(Canvas c, int viewW, int viewH) {
+        long now = System.nanoTime();
+        fpsFrames++;
+        if (now - fpsT0 >= 500_000_000L) {
+            fpsText = "FPS: " + Math.round(fpsFrames * 1e9f / (now - fpsT0));
+            fpsFrames = 0; fpsT0 = now;
+        }
         synchronized (lock) {
             vw = viewW; vh = viewH;
             c.drawColor(Color.BLACK);
@@ -741,12 +792,13 @@ public final class Game {
             c.clipRect(0, 0, W, H);
             switch (state) {
                 case MENU: drawMenu(c); break;
-                case LOADING: drawCenterText(c, "Carregando...", 0xFFFFFFFF); break;
+                case LOADING: drawCenterText(c, L("Carregando...", "Loading..."), 0xFFFFFFFF); break;
                 case PLAY: drawPlay(c); break;
                 case PAUSED: drawPlay(c); drawPause(c); break;
                 case OVER: drawPlay(c); drawOver(c); break;
                 case RESULT: drawResult(c); break;
             }
+            if (showFps) drawFps(c);
             c.restore();
         }
     }
@@ -785,16 +837,23 @@ public final class Game {
         c.drawRect(0, 0, W, H, pFill);
         drawPackIcon(c);
         text(c, "SONIC.EXE MOD", W / 2f, 300, 64, 0xFFE42496, Paint.Align.CENTER, fHud, true);
-        text(c, "Build 36 - versao APK nativa", W / 2f, 345, 28, 0xFFCCCCCC, Paint.Align.CENTER, null, false);
-        button(c, BTN_PLAY, loadedOnce ? "JOGAR DE NOVO" : "JOGAR");
-        button(c, BTN_DOWN, "Downscroll: " + (downscroll ? "SIM" : "NAO"), 28);
-        button(c, BTN_MID, "Middlescroll: " + (middle ? "SIM" : "NAO"), 28);
-        button(c, BTN_CTRL, "Controles: " + (controls == 0 ? "COLUNAS" : "SETAS"), 28);
-        button(c, BTN_BOT, "Botplay: " + (botplay ? "SIM" : "NAO"), 28);
-        text(c, "Toque nas colunas/setas coloridas para acertar as notas (so o lado do jogador conta)", W / 2f, 645, 22, 0xFFAAAAAA, Paint.Align.CENTER, null, false);
-        if (lastError != null) text(c, lastError, W / 2f, 668, 18, 0xFFFF6060, Paint.Align.CENTER, null, false);
-        if (!assets.exists("images/characters/BOYFRIEND.png")) {
-            text(c, "Assets base do FNF (BOYFRIEND/GF/setas) nao incluidos: usando placeholders", W / 2f, 698, 20, 0xFFFFB84D, Paint.Align.CENTER, null, false);
+        text(c, L("Build 36 - versao APK nativa", "Build 36 - native APK version") + (OPT ? L(" (otimizado)", " (optimized)") : ""),
+                W / 2f, 345, 28, 0xFFCCCCCC, Paint.Align.CENTER, null, false);
+        String on = L("SIM", "ON"), off = L("NAO", "OFF");
+        button(c, BTN_PLAY, loadedOnce ? L("JOGAR DE NOVO", "PLAY AGAIN") : L("JOGAR", "PLAY"));
+        button(c, BTN_DOWN, "Downscroll: " + (downscroll ? on : off), 28);
+        button(c, BTN_MID, "Middlescroll: " + (middle ? on : off), 28);
+        button(c, BTN_CTRL, L("Controles: ", "Controls: ") + (controls == 0 ? L("COLUNAS", "COLUMNS") : L("SETAS", "ARROWS")), 28);
+        button(c, BTN_BOT, "Botplay: " + (botplay ? on : off), 28);
+        button(c, BTN_FPS, L("Mostrar FPS: ", "Show FPS: ") + (showFps ? on : off), 28);
+        text(c, L("Toque nas colunas/setas coloridas para acertar as notas (so o lado do jogador conta)",
+                "Tap the colored columns/arrows to hit the notes (only the player side counts)"),
+                W / 2f, 708, 20, 0xFFAAAAAA, Paint.Align.CENTER, null, false);
+        if (lastError != null) text(c, lastError, W / 2f, 30, 18, 0xFFFF6060, Paint.Align.CENTER, null, false);
+        if (!assets.exists("images/NOTE_assets.png") && !assets.exists("images/noteSkins/NOTE_assets.png")) {
+            text(c, L("Assets base do FNF (GF/setas) nao incluidos: usando placeholders",
+                    "FNF base assets (GF/arrows) not included: using placeholders"),
+                    W / 2f, 54, 18, 0xFFFFB84D, Paint.Align.CENTER, null, false);
         }
     }
 
@@ -817,9 +876,9 @@ public final class Game {
     private void drawPause(Canvas c) {
         pFill.setColor(0xAA000000);
         c.drawRect(0, 0, W, H, pFill);
-        text(c, "PAUSADO", W / 2f, 220, 64, Color.WHITE, Paint.Align.CENTER, fHud, true);
-        button(c, BTN_A, "Continuar");
-        button(c, BTN_B, "Reiniciar");
+        text(c, L("PAUSADO", "PAUSED"), W / 2f, 220, 64, Color.WHITE, Paint.Align.CENTER, fHud, true);
+        button(c, BTN_A, L("Continuar", "Resume"));
+        button(c, BTN_B, L("Reiniciar", "Restart"));
         button(c, BTN_C, "Menu");
     }
 
@@ -827,20 +886,20 @@ public final class Game {
         pFill.setColor(0xCC000000);
         c.drawRect(0, 0, W, H, pFill);
         text(c, "GAME OVER", W / 2f, 220, 72, 0xFFFF4040, Paint.Align.CENTER, fHud, true);
-        button(c, BTN_A, "Tentar de novo");
+        button(c, BTN_A, L("Tentar de novo", "Try again"));
         button(c, BTN_B, "Menu");
     }
 
     private void drawResult(Canvas c) {
         pFill.setColor(0xFF101018);
         c.drawRect(0, 0, W, H, pFill);
-        text(c, "MUSICA COMPLETA", W / 2f, 150, 64, Color.WHITE, Paint.Align.CENTER, fHud, true);
+        text(c, L("MUSICA COMPLETA", "SONG COMPLETE"), W / 2f, 150, 64, Color.WHITE, Paint.Align.CENTER, fHud, true);
         text(c, "Score: " + score, W / 2f, 250, 44, Color.WHITE, Paint.Align.CENTER, fHud, false);
-        text(c, String.format(Locale.US, "Precisao: %.2f%%   Erros: %d   Combo max: %d", accuracy(), misses, maxCombo),
+        text(c, String.format(Locale.US, L("Precisao: %.2f%%   Erros: %d   Combo max: %d", "Accuracy: %.2f%%   Misses: %d   Max combo: %d"), accuracy(), misses, maxCombo),
                 W / 2f, 310, 32, Color.WHITE, Paint.Align.CENTER, null, false);
         text(c, "Sick " + sicks + "  Good " + goods + "  Bad " + bads + "  Shit " + shits,
                 W / 2f, 360, 32, 0xFFCCCCCC, Paint.Align.CENTER, null, false);
-        text(c, "Toque para voltar ao menu", W / 2f, 520, 30, 0xFFAAAAAA, Paint.Align.CENTER, null, false);
+        text(c, L("Toque para voltar ao menu", "Tap to go back to the menu"), W / 2f, 520, 30, 0xFFAAAAAA, Paint.Align.CENTER, null, false);
     }
 
     private float accuracy() { return judged == 0 ? 0f : accSum / judged * 100f; }
@@ -943,7 +1002,7 @@ public final class Game {
         if (ba > 0) { pFill.setColor(Color.argb((int) (255 * ba), 0, 0, 0)); c.drawRect(0, 0, W, H, pFill); }
         float cxv = circX.get(gt);
         if (cxv < W) {
-            Assets.Img z = assets.image("ZoneCircle");
+            Assets.Img z = img("ZoneCircle");
             if (z != null) {
                 rd.set(cxv, 220, cxv + 280, 500);
                 c.drawBitmap(z.bmp, null, rd, pBmp);
@@ -959,7 +1018,7 @@ public final class Game {
         }
         float wx = weekX.get(gt);
         if (wx < W) {
-            Assets.Img wk = assets.image("Week");
+            Assets.Img wk = img("Week");
             if (wk != null) { rd.set(wx, 380, wx + 150, 420); c.drawBitmap(wk.bmp, null, rd, pBmp); }
             float cx = cntX.get(gt);
             pText.setTypeface(fHud); pText.setTextSize(100);
@@ -995,6 +1054,15 @@ public final class Game {
     /** Y da barra de vida: posicao original do FNF (por cima dos botoes de toque) */
     private float barY() { return downscroll ? H * 0.11f : H * 0.89f; }
 
+    private String hudLine() {
+        if (score != cScore || misses != cMiss || judged != cJudged) {
+            cScore = score; cMiss = misses; cJudged = judged;
+            String acc = judged == 0 ? "?" : String.format(Locale.US, "%.2f%%", accuracy());
+            hudLine = "Score: " + score + "  |  " + L("Erros: ", "Misses: ") + misses + "  |  " + L("Precisao: ", "Accuracy: ") + acc;
+        }
+        return hudLine;
+    }
+
     private void drawHudInfo(Canvas c) {
         // ---- barra de vida
         float barY = barY();
@@ -1010,14 +1078,13 @@ public final class Game {
         drawIcon(c, bf.icon, edge - 26 + (150 * iconBump - 150) / 2 + 0, barY + barH / 2, true, bf.barColor);
 
         // ---- texto de score (posicao original, pode ficar sobre o icone)
-        String acc = judged == 0 ? "?" : String.format(Locale.US, "%.2f%%", accuracy());
-        text(c, "Score: " + score + "  |  Erros: " + misses + "  |  Precisao: " + acc,
+        text(c, hudLine(),
                 W / 2f, barY + (downscroll ? -20 : 58), 22, Color.WHITE, Paint.Align.CENTER, fHud, true);
 
         // ---- contagem regressiva
         if (!started) {
             float b = chart.beatAt(songPos);
-            String t = b < -4 ? "" : b < -3 ? "3" : b < -2 ? "2" : b < -1 ? "1" : "VAI!";
+            String t = b < -4 ? "" : b < -3 ? "3" : b < -2 ? "2" : b < -1 ? "1" : L("VAI!", "GO!");
             if (!t.isEmpty() && black.get(gt) < 0.99f) text(c, t, W / 2f, H / 2f, 90, Color.WHITE, Paint.Align.CENTER, fHud, true);
         }
     }
@@ -1069,7 +1136,7 @@ public final class Game {
 
         // ---- popups de julgamento
         for (Popup p : popups) {
-            Assets.Img im = assets.image(p.img);
+            Assets.Img im = img(p.img);
             float a = p.t < 0.6f ? 1f : Math.max(0f, 1f - (p.t - 0.6f) / 0.4f);
             float yy = 300 - Math.min(p.t, 0.3f) * 60;
             if (im != null) {
@@ -1088,8 +1155,7 @@ public final class Game {
 
     private void drawIcon(Canvas c, String name, float left, float cy, boolean player, int color) {
         float size = 150 * iconBump;
-        Assets.Img im = assets.image("icons/" + name);
-        if (im == null) im = assets.image("icons/icon-" + name);
+        Assets.Img im = icon(name);
         float top = cy - size / 2f;
         if (im == null) {
             pFill.setColor(color);
@@ -1125,11 +1191,8 @@ public final class Game {
 
     private void drawStrum(Canvas c, float cx, float cy, int lane, boolean glowing, boolean pressed, float alpha) {
         if (noteAtlas != null) {
-            String d = DIR[lane];
-            String lower = d.toLowerCase(Locale.ROOT);
-            Atlas.Frame f = glowing ? noteAtlas.get(lower + " confirm0000")
-                    : pressed ? noteAtlas.get(lower + " press0000") : null;
-            if (f == null) f = noteAtlas.get("arrow" + d + "0000");
+            Atlas.Frame f = glowing ? fConf[lane] : pressed ? fPress[lane] : null;
+            if (f == null) f = fStrum[lane];
             if (f != null) { drawFrame(c, noteAtlas, f, cx, cy, 0.7f, alpha); return; }
         }
         arrowPath(lane, NOTE / 2f);
@@ -1151,7 +1214,7 @@ public final class Game {
 
     private void drawNote(Canvas c, float cx, float cy, int lane, float alpha) {
         if (noteAtlas != null) {
-            Atlas.Frame f = noteAtlas.get(COLOR_NAME[lane] + "0000");
+            Atlas.Frame f = fNote[lane];
             if (f != null) { drawFrame(c, noteAtlas, f, cx, cy, 0.7f, alpha); return; }
         }
         arrowPath(lane, NOTE / 2f);
@@ -1167,17 +1230,24 @@ public final class Game {
         c.restore();
     }
 
-    /** seta apontando pra cima, girada conforme a lane (0=esq,1=baixo,2=cima,3=dir) */
+    private static final float[][] ARROW_PTS = {{0, -1}, {1, 0}, {0.45f, 0}, {0.45f, 1}, {-0.45f, 1}, {-0.45f, 0}, {-1, 0}};
+
+    /** seta apontando pra cima, girada conforme a lane (0=esq,1=baixo,2=cima,3=dir); fica em cache em `arrow` */
     private void arrowPath(int lane, float r) {
-        float[][] pts = {{0, -1}, {1, 0}, {0.45f, 0}, {0.45f, 1}, {-0.45f, 1}, {-0.45f, 0}, {-1, 0}};
-        double ang = lane == 0 ? -Math.PI / 2 : lane == 1 ? Math.PI : lane == 2 ? 0 : Math.PI / 2;
-        float cs = (float) Math.cos(ang), sn = (float) Math.sin(ang);
-        arrow.reset();
-        for (int i = 0; i < pts.length; i++) {
-            float x = pts[i][0] * r, y = pts[i][1] * r;
-            float rx = x * cs - y * sn, ry = x * sn + y * cs;
-            if (i == 0) arrow.moveTo(rx, ry); else arrow.lineTo(rx, ry);
+        int key = lane * 10000 + Math.round(r * 4f);
+        Path p = arrowCache.get(key);
+        if (p == null) {
+            p = new Path();
+            double ang = lane == 0 ? -Math.PI / 2 : lane == 1 ? Math.PI : lane == 2 ? 0 : Math.PI / 2;
+            float cs = (float) Math.cos(ang), sn = (float) Math.sin(ang);
+            for (int i = 0; i < ARROW_PTS.length; i++) {
+                float x = ARROW_PTS[i][0] * r, y = ARROW_PTS[i][1] * r;
+                float rx = x * cs - y * sn, ry = x * sn + y * cs;
+                if (i == 0) p.moveTo(rx, ry); else p.lineTo(rx, ry);
+            }
+            p.close();
+            arrowCache.put(key, p);
         }
-        arrow.close();
+        arrow = p;
     }
 }

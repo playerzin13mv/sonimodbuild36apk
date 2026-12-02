@@ -22,6 +22,7 @@ public final class Stage {
         boolean flipX, flipY;
         int color = Color.WHITE;
         Assets.Img img;
+        PorterDuffColorFilter cf;   // em cache (antes criava um novo todo frame)
     }
 
     public final String name;
@@ -31,7 +32,7 @@ public final class Stage {
     public boolean hideGf;
     public final List<Obj> objs = new ArrayList<>();
     private final Assets assets;
-    private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
+    private final Paint paint = new Paint(Game.OPT ? Paint.FILTER_BITMAP_FLAG : (Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG));
     private final Rect src = new Rect();
     private final RectF dst = new RectF();
 
@@ -73,6 +74,10 @@ public final class Stage {
         return a == null || a.length() < 2 ? def : new float[]{(float) a.optDouble(0), (float) a.optDouble(1)};
     }
 
+    public void warm() {
+        for (Obj o : objs) if (o.img != null) o.img.warm();
+    }
+
     public void release() {
         for (Obj o : objs) if (o.img != null && !o.image.isEmpty()) { assets.release(o.image); o.img = null; }
     }
@@ -96,7 +101,11 @@ public final class Stage {
             src.set(0, 0, o.img.bmp.getWidth(), o.img.bmp.getHeight());
             dst.set(-w / 2, -h / 2, w / 2, h / 2);
             paint.setAlpha((int) (255 * Math.min(1f, o.alpha)));
-            paint.setColorFilter(o.color == Color.WHITE ? null : new PorterDuffColorFilter(o.color, PorterDuff.Mode.MULTIPLY));
+            if (o.color == Color.WHITE) paint.setColorFilter(null);
+            else {
+                if (o.cf == null) o.cf = new PorterDuffColorFilter(o.color, PorterDuff.Mode.MULTIPLY);
+                paint.setColorFilter(o.cf);
+            }
             c.drawBitmap(o.img.bmp, src, dst, paint);
             c.restore();
         }

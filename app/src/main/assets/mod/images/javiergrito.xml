@@ -1,0 +1,43 @@
+<?xml version='1.0' encoding='utf-8'?>
+<TextureAtlas imagePath="javiergrito.png">
+<SubTexture name="Screamer0000" x="0" y="4227" width="512" height="222" frameX="-416" frameY="-498" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0001" x="4077" y="3600" width="619" height="308" frameX="-372" frameY="-412" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0002" x="3414" y="3600" width="663" height="362" frameX="-358" frameY="-358" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0003" x="2193" y="3600" width="575" height="455" frameX="-402" frameY="-265" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0004" x="2193" y="3600" width="575" height="455" frameX="-402" frameY="-265" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0005" x="2768" y="3600" width="646" height="455" frameX="-336" frameY="-265" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0006" x="1132" y="3600" width="1061" height="600" frameX="-166" frameY="-120" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0007" x="1132" y="3600" width="1061" height="600" frameX="-166" frameY="-120" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0008" x="0" y="3600" width="1132" height="627" frameX="-112" frameY="-93" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0009" x="0" y="3600" width="1132" height="627" frameX="-112" frameY="-93" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0010" x="0" y="3600" width="1132" height="627" frameX="-112" frameY="-93" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0011" x="3840" y="2851" width="1147" height="645" frameX="-133" frameY="-75" frameWidth="1280" frameHeight="720" />
+<SubTexture name="idle0000" x="3840" y="2851" width="1147" height="645" frameX="-133" frameY="-75" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0012" x="3840" y="2851" width="1147" height="645" frameX="-133" frameY="-75" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0013" x="3840" y="2160" width="1236" height="691" frameX="-44" frameY="-29" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0014" x="3840" y="2160" width="1236" height="691" frameX="-44" frameY="-29" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0015" x="0" y="0" width="1280" height="720" frameX="0" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0016" x="0" y="0" width="1280" height="720" frameX="0" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0017" x="0" y="0" width="1280" height="720" frameX="0" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0018" x="1280" y="0" width="1280" height="720" frameX="0" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0019" x="1280" y="0" width="1280" height="720" frameX="0" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0020" x="0" y="720" width="1280" height="720" frameX="0" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0021" x="1280" y="720" width="1280" height="720" frameX="0" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0022" x="0" y="1440" width="1280" height="720" frameX="0" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0023" x="1280" y="1440" width="1280" height="720" frameX="0" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0024" x="2560" y="0" width="1280" height="720" frameX="0" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0025" x="2560" y="0" width="1280" height="720" frameX="0" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0026" x="2560" y="0" width="1280" height="720" frameX="0" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0027" x="2560" y="0" width="1280" height="720" frameX="0" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0028" x="2560" y="720" width="1280" height="720" frameX="0" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0029" x="2560" y="1440" width="1280" height="720" frameX="0" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0030" x="0" y="2160" width="1280" height="720" frameX="0" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0031" x="1280" y="2160" width="1280" height="720" frameX="0" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0032" x="2560" y="2160" width="1280" height="720" frameX="0" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0033" x="0" y="2880" width="1280" height="720" frameX="0" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0034" x="1280" y="2880" width="1280" height="720" frameX="0" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0035" x="2560" y="2880" width="1280" height="720" frameX="0" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0036" x="3840" y="0" width="1280" height="720" frameX="0" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0037" x="3840" y="720" width="1280" height="720" frameX="0" frameY="0" frameWidth="1280" frameHeight="720" />
+<SubTexture name="Screamer0038" x="3840" y="1440" width="1280" height="720" frameX="0" frameY="0" frameWidth="1280" frameHeight="720" />
+</TextureAtlas>

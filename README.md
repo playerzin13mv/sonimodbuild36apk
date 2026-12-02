@@ -10,17 +10,32 @@ em *Actions → Artifacts*.
 
 **Opção B – Android Studio:** `File > Open` nesta pasta → *Build > Build APK(s)*.
 Ou, com JDK 17 + Android SDK 34 + Gradle 8.7: `gradle assembleDebug`
-(saída: `app/build/outputs/apk/debug/sonimodbuild36apk-debug.apk`).
+(saída: `app/build/outputs/apk/<variante>/debug/SonicMod-*.apk`).
+
+## 4 APKs
+O build gera 4 APKs (podem ficar instalados juntos, cada um tem seu applicationId):
+
+| Arquivo | Idioma | Desempenho |
+|---|---|---|
+| `SonicMod-Portugues.apk` | Português | normal |
+| `SonicMod-Portugues-Otimizado.apk` | Português | otimizado |
+| `SonicMod-Ingles.apk` | Inglês | normal |
+| `SonicMod-Ingles-Otimizado.apk` | Inglês | otimizado |
+
+O **otimizado** usa texturas menores (`app/src/opt/assets`, geradas por `tools/make_opt_assets.py`
+a partir dos assets normais) e desenha numa superfície de até 720p (o Android estica pra tela).
+Rode `python3 tools/make_opt_assets.py` sempre que mudar uma imagem de stage/personagem/jumpscare.
+Todos têm a opção **Mostrar FPS** no menu.
 
 ## Assets base do FNF (não vieram no zip do mod)
 O mod referencia arquivos que ficam no Psych Engine, não no mod. Sem eles o jogo roda
 com placeholders desenhados por código (setas coloridas, BF/GF como silhuetas).
 Para ficar igual ao original, coloque na pasta do mod (`sonimodbuild36/images/...`):
 
-- `characters/BOYFRIEND.png` + `.xml`
+- ~~`characters/BOYFRIEND.png` + `.xml`~~ (já incluído: montado a partir dos GIFs do BF)
 - `characters/GF_assets.png` + `.xml`
 - `NOTE_assets.png` + `.xml`  (setas e notas)
-- `icons/bf.png`, `icons/gf.png`
+- ~~`icons/bf.png`~~ (já incluído), `icons/gf.png`
 
 e rode de novo:
 

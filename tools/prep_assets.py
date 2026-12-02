@@ -14,7 +14,7 @@ import json, os, shutil, sys
 from PIL import Image
 
 SKIP_DIRS = {"shaders", "scripts", "custom_events", "custom_notetypes", "music", "videos"}
-SKIP_FILES = {"readme.txt", "sonicstages.zip", "javiergrito.png", "javiergrito.xml"}
+SKIP_FILES = {"readme.txt", "sonicstages.zip"}
 # fator de reducao por regra: (largura*altura minimos) -> fator
 def factor(w, h):
     if max(w, h) > 4096: return 0.5

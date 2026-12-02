@@ -58,14 +58,14 @@ images/gfDanceTitle.json
 images/good.png
 images/icons/bf.png
 images/icons/carlos.png
+images/javiergrito.png
+images/javiergrito.xml
 images/pixelUI/bad-pixel.png
 images/pixelUI/good-pixel.png
 images/pixelUI/shit-pixel.png
 images/pixelUI/sick-pixel.png
 images/shit.png
 images/sick.png
-images/sonicJUMPSCARE.png
-images/sonicJUMPSCARE.xml
 pack.json
 pack.png
 songs/song342/Inst.ogg

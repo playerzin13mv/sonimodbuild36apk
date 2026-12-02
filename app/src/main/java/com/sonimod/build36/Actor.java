@@ -22,7 +22,8 @@ public final class Actor {
     public float holdTimer;
     private boolean danced;
     private AnimSprite spr;
-    private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
+    private final Paint paint = new Paint(Game.OPT ? Paint.FILTER_BITMAP_FLAG : (Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG));
+    private final RectF phRect = new RectF();
     // placeholder
     private String curName = "idle";
     private float phTimer;
@@ -60,6 +61,7 @@ public final class Actor {
     }
 
     public boolean hasAtlas() { return spr != null; }
+    public void warm() { if (spr != null) spr.atlas.img.warm(); }
     public boolean hasAnim(String n) { return spr != null && spr.has(n); }
     public String curAnim() { return spr != null && spr.cur != null ? spr.cur.name : curName; }
     public boolean singing() { return curAnim().startsWith("sing"); }
@@ -123,7 +125,8 @@ public final class Actor {
         float bob = singing() ? 0 : (float) Math.sin(System.nanoTime() / 4e8) * 4;
         paint.setColor(barColor);
         paint.setAlpha(230);
-        c.drawRoundRect(new RectF(x + shake, y + bob + 20, x + w + shake, y + h + bob + 20), 40, 40, paint);
+        phRect.set(x + shake, y + bob + 20, x + w + shake, y + h + bob + 20);
+        c.drawRoundRect(phRect, 40, 40, paint);
         paint.setAlpha(255);
         paint.setColor(Color.WHITE);
         paint.setTextAlign(Paint.Align.CENTER);
